@@ -1,7 +1,7 @@
 from flask import Flask, jsonify, request
 from models.user import User
 from database import db
-from flask_login import LoginManager, login_user, current_user
+from flask_login import LoginManager, login_required, login_user, current_user, logout_user
 
 app = Flask(__name__)
 app.config['SECRET_KEY'] = "1234"
@@ -36,11 +36,69 @@ def login():
             return jsonify({"message": "Autenticação realizada com sucesso"})
 
     return jsonify({"message": "Credenciais inválidas"}), 400
+
+@app.route('/logout', methods=['GET'])
+@login_required
+def logout():
+    logout_user()
+    return jsonify({"message": "Logout realizado com sucesso!"})
         
 
-@app.route('/', methods=['GET'])
-def initi():
-    return ''
+@app.route('/user', methods=['POST'])
+def create_user():
+    data = request.get_json()
+    username = data.get("username")
+    password = data.get("password")
+
+    if username and password:
+        user = User(username=username, password=password) # type: ignore
+        db.session.add(user)
+        db.session.commit()
+
+        return jsonify({"message": "Usuário cadastrado com sucesso"})
+
+    return jsonify({"message": "Os dados fornecidos estão inválidos"}), 400
+
+
+@app.route('/user/<int:id_user>', methods=['GET'])
+@login_required
+def read_user(id_user):
+    user = User.query.get(id_user)
+
+    if user:
+        return jsonify({"username": user.username})
+
+    return jsonify({"message": "Usuário não encontrado"}), 404
+
+@app.route('/user/<int:id_user>', methods=['PUT'])
+@login_required
+def update_user(id_user):
+    data = request.get_json()
+    user = User.query.get(id_user)
+
+    if user and data.get("password"):
+        user.password = data.get("password")
+        db.session.commit()
+
+        return jsonify({"message": f"Usuário {user.username} atualizado com sucesso"})
+
+    return jsonify({"message": "Usuário não encontrado"}), 404
+
+@app.route('/user/<int:id_user>', methods=['DELETE'])
+@login_required
+def delete_user(id_user):
+    user = User.query.get(id_user)
+
+    if id_user == current_user.id:
+        return jsonify({"message": "Não é possível deletar o mesmo usuário que esta realizando a ação"})
+
+    if user :
+        db.session.delete(user)
+        db.session.commit()
+
+        return jsonify({"message": f"Usuário {user.username} deletado com sucesso"})
+
+    return jsonify({"message": "Usuário não encontrado"}), 404
 
 
 if __name__ == "__main__":
